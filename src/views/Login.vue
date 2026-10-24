@@ -2,6 +2,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { apiRequest } from '../services/api'
 import {
   CircleParking,
   Mail,
@@ -12,49 +13,66 @@ import {
 } from 'lucide-vue-next'
 
 const router = useRouter()
+const modoRegistro = ref(false)
+const nombre = ref('')
 const email = ref('')
 const password = ref('')
+const confirmarPassword = ref('')
 const mostrar = ref(false)
 const error = ref('')
+const enviando = ref(false)
 
-const cuentas = {
-  'admin@parkiot.com': {
-    password: 'Admin123!',
-    rol: 'administrador',
-    nombre: 'Administrador ParkIoT',
-  },
-  'usuario@parkiot.com': {
-    password: 'Usuario123!',
-    rol: 'usuario',
-    nombre: 'Usuario ParkIoT',
-  },
+async function ingresar() {
+  const correo = email.value.trim().toLowerCase()
+  error.value = ''
+  enviando.value = true
+  try {
+    const cuenta = await apiRequest('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ correo, password: password.value }),
+    })
+    localStorage.setItem('parkiot_session', JSON.stringify(cuenta))
+    router.replace(cuenta.rol === 'administrador' ? '/admin/dashboard' : '/app/dashboard')
+  } catch (requestError) {
+    error.value = requestError.message || 'No se pudo iniciar sesión.'
+  } finally {
+    enviando.value = false
+  }
 }
 
-function ingresar() {
+async function registrarse() {
   const correo = email.value.trim().toLowerCase()
-  const cuenta = cuentas[correo]
-
   error.value = ''
 
-  if (!cuenta || cuenta.password !== password.value) {
-    error.value = 'Correo o contraseña incorrectos.'
+  if (password.value !== confirmarPassword.value) {
+    error.value = 'Las contraseñas no coinciden.'
     return
   }
 
-  localStorage.setItem(
-    'parkiot_session',
-    JSON.stringify({
-      email: correo,
-      rol: cuenta.rol,
-      nombre: cuenta.nombre,
+  enviando.value = true
+  try {
+    const cuenta = await apiRequest('/auth/registro', {
+      method: 'POST',
+      body: JSON.stringify({
+        nombre: nombre.value.trim(),
+        correo,
+        password: password.value,
+      }),
     })
-  )
+    localStorage.setItem('parkiot_session', JSON.stringify(cuenta))
+    router.replace('/app/dashboard')
+  } catch (requestError) {
+    error.value = requestError.message || 'No se pudo crear la cuenta.'
+  } finally {
+    enviando.value = false
+  }
+}
 
-  router.replace(
-    cuenta.rol === 'administrador'
-      ? '/admin/dashboard'
-      : '/app/dashboard'
-  )
+function cambiarModo() {
+  modoRegistro.value = !modoRegistro.value
+  error.value = ''
+  password.value = ''
+  confirmarPassword.value = ''
 }
 </script>
 
@@ -114,14 +132,36 @@ function ingresar() {
         <p class="text-sm text-[#8C6B73]">Bienvenido/a</p>
 
         <h2 class="mt-2 text-3xl font-semibold text-[#29282B]">
-          Iniciar sesión
+          {{ modoRegistro ? 'Crear una cuenta' : 'Iniciar sesión' }}
         </h2>
 
         <p class="mt-3 mb-8 text-sm text-stone-500">
-          Ingresa tus credenciales para acceder a tu cuenta.
+          {{ modoRegistro
+            ? 'Regístrate para consultar la disponibilidad del parqueo.'
+            : 'Ingresa tus credenciales para acceder a tu cuenta.' }}
         </p>
 
-        <form class="space-y-5" @submit.prevent="ingresar">
+        <form class="space-y-5" @submit.prevent="modoRegistro ? registrarse() : ingresar()">
+          <div v-if="modoRegistro">
+            <label for="nombre" class="mb-2 block text-sm font-medium">
+              Nombre completo
+            </label>
+
+            <div class="flex items-center gap-3 rounded-xl border border-stone-200 bg-white px-4">
+              <input
+                id="nombre"
+                v-model="nombre"
+                type="text"
+                autocomplete="name"
+                minlength="2"
+                maxlength="100"
+                placeholder="Tu nombre completo"
+                class="w-full bg-transparent py-3.5 text-sm outline-none"
+                required
+              />
+            </div>
+          </div>
+
           <div>
             <label for="email" class="mb-2 block text-sm font-medium">
               Correo electrónico
@@ -134,7 +174,7 @@ function ingresar() {
                 id="email"
                 v-model.trim="email"
                 type="email"
-                autocomplete="username"
+                :autocomplete="modoRegistro ? 'email' : 'username'"
                 placeholder="nombre@correo.com"
                 class="w-full bg-transparent py-3.5 text-sm outline-none"
                 required
@@ -154,8 +194,10 @@ function ingresar() {
                 id="password"
                 v-model="password"
                 :type="mostrar ? 'text' : 'password'"
-                autocomplete="current-password"
+                :autocomplete="modoRegistro ? 'new-password' : 'current-password'"
                 placeholder="Ingresa tu contraseña"
+                minlength="8"
+                maxlength="128"
                 class="w-full bg-transparent py-3.5 text-sm outline-none"
                 required
               />
@@ -172,6 +214,27 @@ function ingresar() {
             </div>
           </div>
 
+          <div v-if="modoRegistro">
+            <label for="confirmar-password" class="mb-2 block text-sm font-medium">
+              Confirmar contraseña
+            </label>
+
+            <div class="flex items-center gap-3 rounded-xl border border-stone-200 bg-white px-4">
+              <LockKeyhole :size="19" class="text-stone-400" />
+              <input
+                id="confirmar-password"
+                v-model="confirmarPassword"
+                :type="mostrar ? 'text' : 'password'"
+                autocomplete="new-password"
+                minlength="8"
+                maxlength="128"
+                placeholder="Repite tu contraseña"
+                class="w-full bg-transparent py-3.5 text-sm outline-none"
+                required
+              />
+            </div>
+          </div>
+
           <p
             v-if="error"
             class="rounded-xl bg-red-50 p-3 text-sm text-red-700"
@@ -181,14 +244,28 @@ function ingresar() {
 
           <button
             type="submit"
+            :disabled="enviando"
             class="flex w-full items-center justify-center gap-2 rounded-xl bg-[#481C2B] px-5 py-4 text-sm font-semibold text-white transition hover:bg-[#603044]"
           >
-            Entrar a ParkIoT
+            {{ enviando
+              ? (modoRegistro ? 'Creando cuenta…' : 'Verificando…')
+              : (modoRegistro ? 'Crear mi cuenta' : 'Entrar a ParkIoT') }}
             <ArrowRight :size="18" />
           </button>
         </form>
 
-        <div class="mt-8 rounded-2xl border border-[#D0B995]/50 bg-white p-4 text-sm">
+        <p class="mt-5 text-center text-sm text-stone-600">
+          {{ modoRegistro ? '¿Ya tienes una cuenta?' : '¿Todavía no tienes cuenta?' }}
+          <button
+            type="button"
+            class="ml-1 font-semibold text-[#481C2B] hover:underline"
+            @click="cambiarModo"
+          >
+            {{ modoRegistro ? 'Inicia sesión' : 'Regístrate' }}
+          </button>
+        </p>
+
+        <div v-if="!modoRegistro" class="mt-8 rounded-2xl border border-[#D0B995]/50 bg-white p-4 text-sm">
           <p class="mb-2 text-xs font-semibold uppercase tracking-wider text-stone-500">
             Cuentas de demostración
           </p>
@@ -203,7 +280,7 @@ function ingresar() {
         </div>
 
         <p class="mt-5 text-center text-xs text-stone-400">
-          Acceso de demostración local.
+          Acceso validado mediante PostgreSQL.
         </p>
       </div>
     </section>

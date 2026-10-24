@@ -30,6 +30,8 @@ import {
   BarElement,
   Filler,
 } from 'chart.js'
+import { useEspacios } from '../composables/useEspacios'
+import { useEstadisticas } from '../composables/useEstadisticas'
 
 ChartJS.register(
   ArcElement,
@@ -43,33 +45,43 @@ ChartJS.register(
   Filler,
 )
 
-const espacios = [
-  { codigo: 'P-01', estado: 'ocupado', distancia: 12 },
-  { codigo: 'P-02', estado: 'libre', distancia: 85 },
-  { codigo: 'P-03', estado: 'ocupado', distancia: 10 },
-  { codigo: 'P-04', estado: 'libre', distancia: 92 },
-  { codigo: 'P-05', estado: 'libre', distancia: 76 },
-]
+const { espacios, cargando, error } = useEspacios()
+const { vehiculosHoy, errorEstadisticas } = useEstadisticas()
 
-const totalEspacios = computed(() => espacios.length)
+const totalEspacios = computed(() => espacios.value.length)
 const ocupados = computed(
-  () => espacios.filter((e) => e.estado === 'ocupado').length,
+  () => espacios.value.filter((e) => e.estado_fisico === 'ocupado').length,
 )
-const libres = computed(() => totalEspacios.value - ocupados.value)
-const porcentajeOcupacion = computed(() =>
-  Math.round((ocupados.value / totalEspacios.value) * 100),
+const libres = computed(
+  () => espacios.value.filter((e) => e.estado_fisico === 'libre').length,
 )
+const desconocidos = computed(
+  () => espacios.value.filter((e) => !['libre', 'ocupado'].includes(e.estado_fisico)).length,
+)
+const sensoresInstalados = computed(
+  () => espacios.value.filter((e) => e.sensor_instalado).length,
+)
+const espaciosConEstado = computed(() => ocupados.value + libres.value)
+const porcentajeOcupacion = computed(() => espaciosConEstado.value
+  ? Math.round((ocupados.value / espaciosConEstado.value) * 100)
+  : 0)
 
-const graficoOcupacion = {
-  labels: ['Ocupados', 'Libres'],
+const graficoOcupacion = computed(() => ({
+  labels: ['Ocupados', 'Libres', 'Desconocidos'],
   datasets: [
     {
-      data: [2, 3],
-      backgroundColor: ['#481C2B', '#D0B995'],
+      data: [ocupados.value, libres.value, desconocidos.value],
+      backgroundColor: ['#481C2B', '#D0B995', '#A8A29E'],
       borderWidth: 0,
       hoverOffset: 5,
     },
   ],
+}))
+
+function clasesEspacio(estado) {
+  if (estado === 'ocupado') return 'border-[#E6CCD2] bg-[#FBF2F4]'
+  if (estado === 'libre') return 'border-[#D8E5DA] bg-[#F2F7F2]'
+  return 'border-stone-300 bg-stone-100'
 }
 
 const opcionesDona = {
@@ -176,17 +188,24 @@ const accesosRecientes = [
         </p>
       </div>
 
-      <div class="flex w-fit items-center gap-2 rounded-xl border border-[#E8DFD9] bg-white px-4 py-3 text-sm text-[#64816C] shadow-sm">
+      <div
+        class="flex w-fit items-center gap-2 rounded-xl border border-[#E8DFD9] bg-white px-4 py-3 text-sm shadow-sm"
+        :class="error ? 'text-red-700' : 'text-[#64816C]'"
+      >
         <span class="relative flex h-2.5 w-2.5">
           <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#64816C] opacity-40"></span>
-          <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#64816C]"></span>
+          <span class="relative inline-flex h-2.5 w-2.5 rounded-full" :class="error ? 'bg-red-600' : 'bg-[#64816C]'"></span>
         </span>
-        <span class="font-semibold">Sistema operativo</span>
+        <span class="font-semibold">{{ error ? 'Backend sin conexión' : cargando ? 'Conectando…' : 'API conectada' }}</span>
       </div>
     </header>
 
+    <p v-if="error" class="rounded-xl bg-red-50 p-3 text-sm text-red-700">
+      {{ error }} Se conserva el último estado recibido.
+    </p>
+
     <!-- Indicadores principales -->
-    <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
       <article class="rounded-2xl border border-[#E8DFD9] bg-white p-5 shadow-sm">
         <div class="flex items-center justify-between">
           <div class="rounded-xl bg-[#F6F3F0] p-3 text-[#481C2B]">
@@ -239,14 +258,31 @@ const accesosRecientes = [
             <Radio :size="23" />
           </div>
           <span class="flex items-center gap-1 text-xs font-medium text-[#64816C]">
-            <Activity :size="14" /> Demo
+            <Activity :size="14" /> Hardware
           </span>
         </div>
         <p class="mt-5 text-sm text-[#817579]">Sensores registrados</p>
         <div class="mt-1 flex items-end justify-between">
-          <span class="text-3xl font-bold text-[#29282B]">5/5</span>
-          <span class="text-sm text-[#817579]">asignados</span>
+          <span class="text-3xl font-bold text-[#29282B]">{{ sensoresInstalados }}/{{ totalEspacios }}</span>
+          <span class="text-sm text-[#817579]">instalados</span>
         </div>
+      </article>
+
+      <article class="rounded-2xl border border-[#E8DFD9] bg-white p-5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <div class="rounded-xl bg-[#EDF4EE] p-3 text-[#64816C]">
+            <ArrowDownToLine :size="23" />
+          </div>
+          <span class="text-xs font-medium text-[#8B7C7E]">Sensor IR</span>
+        </div>
+        <p class="mt-5 text-sm text-[#817579]">Vehículos detectados hoy</p>
+        <div class="mt-1 flex items-end justify-between">
+          <span class="text-3xl font-bold text-[#29282B]">{{ vehiculosHoy }}</span>
+          <span class="text-sm text-[#817579]">entradas</span>
+        </div>
+        <p v-if="errorEstadisticas" class="mt-2 text-xs text-red-600">
+          Sin actualización del contador
+        </p>
       </article>
     </section>
 
@@ -274,6 +310,10 @@ const accesosRecientes = [
           <div class="flex items-center gap-2 text-sm text-[#5E5558]">
             <span class="h-3 w-3 rounded-full bg-[#D0B995]"></span>
             Libres <strong>{{ libres }}</strong>
+          </div>
+          <div class="flex items-center gap-2 text-sm text-[#5E5558]">
+            <span class="h-3 w-3 rounded-full bg-stone-400"></span>
+            Desconocidos <strong>{{ desconocidos }}</strong>
           </div>
         </div>
       </article>
@@ -311,27 +351,28 @@ const accesosRecientes = [
             v-for="espacio in espacios"
             :key="espacio.codigo"
             class="rounded-xl border p-4 transition"
-            :class="espacio.estado === 'ocupado'
-              ? 'border-[#E6CCD2] bg-[#FBF2F4]'
-              : 'border-[#D8E5DA] bg-[#F2F7F2]'"
+            :class="clasesEspacio(espacio.estado_fisico)"
           >
             <div class="flex items-center justify-between gap-2">
               <span class="text-sm font-bold text-[#29282B]">{{ espacio.codigo }}</span>
               <span
                 class="h-2.5 w-2.5 rounded-full"
-                :class="espacio.estado === 'ocupado' ? 'bg-[#481C2B]' : 'bg-[#64816C]'"
+                :class="espacio.estado_fisico === 'ocupado' ? 'bg-[#481C2B]' : espacio.estado_fisico === 'libre' ? 'bg-[#64816C]' : 'bg-stone-400'"
               ></span>
             </div>
             <CarFront
               :size="35"
               class="mx-auto my-4"
-              :class="espacio.estado === 'ocupado' ? 'text-[#481C2B]' : 'text-[#64816C]'"
+              :class="espacio.estado_fisico === 'ocupado' ? 'text-[#481C2B]' : espacio.estado_fisico === 'libre' ? 'text-[#64816C]' : 'text-stone-500'"
             />
             <p
               class="text-center text-sm font-semibold capitalize"
-              :class="espacio.estado === 'ocupado' ? 'text-[#481C2B]' : 'text-[#64816C]'"
+              :class="espacio.estado_fisico === 'ocupado' ? 'text-[#481C2B]' : espacio.estado_fisico === 'libre' ? 'text-[#64816C]' : 'text-stone-500'"
             >
-              {{ espacio.estado }}
+              {{ espacio.sensor_instalado ? espacio.estado_fisico : 'sensor no instalado' }}
+            </p>
+            <p class="mt-1 text-center text-xs text-[#817579]">
+              {{ espacio.distancia_cm === null ? 'Sin distancia vigente' : `${espacio.distancia_cm.toFixed(1)} cm` }}
             </p>
           </div>
         </div>
@@ -344,6 +385,10 @@ const accesosRecientes = [
           <span class="flex items-center gap-2">
             <span class="h-2.5 w-2.5 rounded-full bg-[#481C2B]"></span>
             Ocupado
+          </span>
+          <span class="flex items-center gap-2">
+            <span class="h-2.5 w-2.5 rounded-full bg-stone-400"></span>
+            Desconocido / no instalado
           </span>
         </div>
       </article>
@@ -414,7 +459,7 @@ const accesosRecientes = [
     </section>
 
     <p class="text-center text-xs text-[#9A8D90]">
-      ParkIoT · Panel de monitoreo · Datos de demostración
+      ParkIoT · Espacios actualizados desde la API · Accesos y gráficas históricas aún son ejemplos
     </p>
   </div>
 </template>

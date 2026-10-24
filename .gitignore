@@ -27,3 +27,14 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# Python / backend
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+htmlcov/
+.coverage
+
+# Configuración local del ESP32
+iot/esp32/config.py

@@ -3,25 +3,24 @@
 import { computed } from 'vue'
 import { CarFront, CircleCheck, Clock3, ArrowRight } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
+import { useEspacios } from '../composables/useEspacios'
 
 const router = useRouter()
-
-// Datos provisionales de demostración.
-const espacios = [
-  { codigo: 'P-01', estado: 'ocupado' },
-  { codigo: 'P-02', estado: 'libre' },
-  { codigo: 'P-03', estado: 'ocupado' },
-  { codigo: 'P-04', estado: 'libre' },
-  { codigo: 'P-05', estado: 'libre' },
-]
+const { espacios, cargando, error } = useEspacios()
 
 const libres = computed(
-  () => espacios.filter((espacio) => espacio.estado === 'libre').length,
+  () => espacios.value.filter((espacio) => espacio.estado_fisico === 'libre').length,
 )
 
 const ocupados = computed(
-  () => espacios.filter((espacio) => espacio.estado === 'ocupado').length,
+  () => espacios.value.filter((espacio) => espacio.estado_fisico === 'ocupado').length,
 )
+
+function clasesEstado(estado) {
+  if (estado === 'libre') return 'border-[#D8E5DA] bg-[#F2F7F2]'
+  if (estado === 'ocupado') return 'border-[#E6CCD2] bg-[#FBF2F4]'
+  return 'border-stone-300 bg-stone-100'
+}
 </script>
 
 <template>
@@ -36,6 +35,11 @@ const ocupados = computed(
       </p>
     </header>
 
+    <p v-if="cargando" class="text-sm text-[#817579]">Consultando el estado real…</p>
+    <p v-if="error" class="rounded-xl bg-red-50 p-3 text-sm text-red-700">
+      {{ error }} Se conserva el último estado recibido.
+    </p>
+
     <section class="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <article class="rounded-2xl border border-[#D8E5DA] bg-white p-5 shadow-sm">
         <div class="flex items-center justify-between">
@@ -46,7 +50,7 @@ const ocupados = computed(
         </div>
         <p class="mt-5 text-sm text-[#817579]">Espacios libres</p>
         <p class="mt-1 text-3xl font-bold text-[#29282B]">{{ libres }}</p>
-        <p class="mt-1 text-sm text-[#817579]">de {{ espacios.length }} espacios</p>
+        <p class="mt-1 text-sm text-[#817579]">de {{ espacios.length }} espacios totales</p>
       </article>
 
       <article class="rounded-2xl border border-[#E6CCD2] bg-white p-5 shadow-sm">
@@ -58,7 +62,7 @@ const ocupados = computed(
         </div>
         <p class="mt-5 text-sm text-[#817579]">Espacios ocupados</p>
         <p class="mt-1 text-3xl font-bold text-[#29282B]">{{ ocupados }}</p>
-        <p class="mt-1 text-sm text-[#817579]">de {{ espacios.length }} espacios</p>
+        <p class="mt-1 text-sm text-[#817579]">de {{ espacios.length }} espacios totales</p>
       </article>
     </section>
 
@@ -75,13 +79,11 @@ const ocupados = computed(
           v-for="espacio in espacios"
           :key="espacio.codigo"
           class="flex items-center gap-4 rounded-xl border p-4"
-          :class="espacio.estado === 'libre'
-            ? 'border-[#D8E5DA] bg-[#F2F7F2]'
-            : 'border-[#E6CCD2] bg-[#FBF2F4]'"
+          :class="clasesEstado(espacio.estado_fisico)"
         >
           <div
             class="rounded-xl bg-white p-3"
-            :class="espacio.estado === 'libre' ? 'text-[#64816C]' : 'text-[#481C2B]'"
+            :class="espacio.estado_fisico === 'libre' ? 'text-[#64816C]' : espacio.estado_fisico === 'ocupado' ? 'text-[#481C2B]' : 'text-stone-500'"
           >
             <CarFront :size="26" />
           </div>
@@ -90,15 +92,18 @@ const ocupados = computed(
             <p class="font-bold text-[#29282B]">{{ espacio.codigo }}</p>
             <p
               class="mt-1 text-sm font-medium capitalize"
-              :class="espacio.estado === 'libre' ? 'text-[#64816C]' : 'text-[#481C2B]'"
+              :class="espacio.estado_fisico === 'libre' ? 'text-[#64816C]' : espacio.estado_fisico === 'ocupado' ? 'text-[#481C2B]' : 'text-stone-500'"
             >
-              {{ espacio.estado }}
+              {{ espacio.sensor_instalado ? espacio.estado_fisico : 'sensor no instalado' }}
+            </p>
+            <p class="mt-1 text-xs text-[#817579]">
+              {{ espacio.distancia_cm === null ? 'Sin distancia vigente' : `${espacio.distancia_cm.toFixed(1)} cm` }}
             </p>
           </div>
 
           <span
             class="h-3 w-3 rounded-full"
-            :class="espacio.estado === 'libre' ? 'bg-[#64816C]' : 'bg-[#481C2B]'"
+            :class="espacio.estado_fisico === 'libre' ? 'bg-[#64816C]' : espacio.estado_fisico === 'ocupado' ? 'bg-[#481C2B]' : 'bg-stone-400'"
           ></span>
         </article>
       </div>
@@ -123,7 +128,7 @@ const ocupados = computed(
     </button>
 
     <p class="text-center text-xs text-[#9A8D90]">
-      ParkIoT · Los datos mostrados son de demostración.
+      ParkIoT · Datos de espacios actualizados desde la API.
     </p>
   </main>
 </template>
