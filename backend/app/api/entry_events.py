@@ -9,6 +9,7 @@ from app.api.dependencies import AuthenticatedDevice, DatabaseSession
 from app.core.config import Settings, get_settings
 from app.models.entry_event import EntryEvent
 from app.schemas.entry_event import EntryEventCreate, EntryEventResponse, StatisticsResponse
+from app.services.parking_ops import get_or_create_system_config
 from app.services.spaces import ensure_aware
 from app.services.statistics import current_day_utc_bounds
 
@@ -37,6 +38,9 @@ def create_entry_event(
 ) -> EntryEventResponse:
     now = datetime.now(timezone.utc)
     device.last_seen_at = now
+    cfg = get_or_create_system_config(db)
+    cfg.entry_ir_detected = True
+    cfg.ir_updated_at = now
     db.commit()
 
     occurred_at = ensure_aware(payload.timestamp) if payload.timestamp else now

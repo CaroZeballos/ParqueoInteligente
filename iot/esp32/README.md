@@ -15,3 +15,17 @@ En la Mac, obtén normalmente la IP Wi-Fi con `ipconfig getifaddr en0`. Inicia F
 El control de LEDs ocurre antes de cualquier intento de red. Las operaciones HTTP tienen timeout y los errores se capturan, por lo que una caída de Wi-Fi o de FastAPI no detiene permanentemente el ciclo local.
 
 El sensor IR se cuenta únicamente en la transición `no detectado → detectado`. Un cooldown configurable evita rebotes y los eventos pendientes se reintentan con la misma clave de idempotencia cuando la API vuelve a estar disponible.
+
+## Nuevo montaje: ESP32 #2, lado derecho
+
+El firmware anterior de `main_api_example.py` corresponde al montaje de P-01 y
+P-02 y no debe copiarse sobre el ESP32 #2. Para validar el nuevo cableado sin
+Wi-Fi ni backend se incluyen pruebas independientes:
+
+- `test_leds_esp32_2.py`: recorre Q0–Q7 del SN74HC595 y termina apagando todo.
+- `test_sensores_esp32_2.py`: mide secuencialmente P-06–P-10.
+- `test_integracion_local_esp32_2.py`: combina sensores y LEDs con un umbral
+  provisional configurable de 15 cm.
+
+Estas pruebas están diseñadas para ejecución temporal. No deben renombrarse a
+`main.py` hasta verificar físicamente cada salida y cada sensor.

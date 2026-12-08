@@ -3,13 +3,13 @@ def test_list_spaces(client):
 
     assert response.status_code == 200
     spaces = response.json()
-    assert len(spaces) == 5
-    assert [space["sensor_instalado"] for space in spaces] == [True, True, False, False, False]
-    assert (spaces[0]["numero_sensor_fisico"], spaces[0]["trig_gpio"], spaces[0]["echo_gpio"]) == (2, 19, 18)
-    assert (spaces[1]["numero_sensor_fisico"], spaces[1]["trig_gpio"], spaces[1]["echo_gpio"]) == (1, 16, 17)
-    assert (spaces[0]["led_rojo_gpio"], spaces[0]["led_verde_gpio"]) == (22, 21)
-    assert (spaces[1]["led_rojo_gpio"], spaces[1]["led_verde_gpio"]) == (33, 32)
-    assert [space["umbral_ocupado_cm"] for space in spaces[:2]] == [50.0, 50.0]
+    assert len(spaces) == 10
+    assert [space["codigo"] for space in spaces] == [f"P-{i:02d}" for i in range(1, 11)]
+    assert [space["sensor_instalado"] for space in spaces] == [False] * 5 + [True] * 5
+    assert (spaces[5]["numero_sensor_fisico"], spaces[5]["trig_gpio"], spaces[5]["echo_gpio"]) == (6, 25, 27)
+    assert (spaces[6]["numero_sensor_fisico"], spaces[6]["trig_gpio"], spaces[6]["echo_gpio"]) == (7, 16, 34)
+    assert (spaces[9]["numero_sensor_fisico"], spaces[9]["trig_gpio"], spaces[9]["echo_gpio"]) == (10, 22, 33)
+    assert [space["umbral_ocupado_cm"] for space in spaces[5:]] == [15.0] * 5
     assert all(space["estado_fisico"] == "desconocido" for space in spaces)
 
 

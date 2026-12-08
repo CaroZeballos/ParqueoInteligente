@@ -1,178 +1,93 @@
-
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import {
   LayoutDashboard,
   CarFront,
   CircleCheck,
-  Activity,
-  Users,
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  Clock3,
-  Wifi,
-  WifiOff,
-  QrCode,
+  AlertTriangle,
+  WalletCards,
   ChevronRight,
   Radio,
+  CheckCircle2,
 } from 'lucide-vue-next'
+import { useOperacion } from '../composables/useOperacion'
+import TimelineOcupacionHoy from '../components/TimelineOcupacionHoy.vue'
 
-import { Doughnut, Line, Bar } from 'vue-chartjs'
-import {
-  Chart as ChartJS,
-  ArcElement,
-  Tooltip,
-  Legend,
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  BarElement,
-  Filler,
-} from 'chart.js'
-import { useEspacios } from '../composables/useEspacios'
-import { useEstadisticas } from '../composables/useEstadisticas'
+const {
+  estado,
+  cargando,
+  error,
+  cambiarModo,
+  asignarEspacio,
+  confirmarPago,
+} = useOperacion()
 
-ChartJS.register(
-  ArcElement,
-  Tooltip,
-  Legend,
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  BarElement,
-  Filler,
+const accionMensaje = ref('')
+const accionError = ref('')
+
+const modoActual = computed(() => estado.value?.configuracion?.modo_operacion || 'REAL')
+const espacios = computed(() => estado.value?.espacios_habilitados || [])
+const sesionesEsperandoConfirmacion = computed(() =>
+  (estado.value?.sesiones_activas || []).filter((s) =>
+    ['BUSCANDO_ESTACIONAMIENTO', 'ESPERANDO_CONFIRMACION_ESPACIO'].includes(s.estado),
+  ),
 )
 
-const { espacios, cargando, error } = useEspacios()
-const { vehiculosHoy, errorEstadisticas } = useEstadisticas()
-
-const totalEspacios = computed(() => espacios.value.length)
-const ocupados = computed(
-  () => espacios.value.filter((e) => e.estado_fisico === 'ocupado').length,
-)
-const libres = computed(
-  () => espacios.value.filter((e) => e.estado_fisico === 'libre').length,
-)
-const desconocidos = computed(
-  () => espacios.value.filter((e) => !['libre', 'ocupado'].includes(e.estado_fisico)).length,
-)
-const sensoresInstalados = computed(
-  () => espacios.value.filter((e) => e.sensor_instalado).length,
-)
-const espaciosConEstado = computed(() => ocupados.value + libres.value)
-const porcentajeOcupacion = computed(() => espaciosConEstado.value
-  ? Math.round((ocupados.value / espaciosConEstado.value) * 100)
-  : 0)
-
-const graficoOcupacion = computed(() => ({
-  labels: ['Ocupados', 'Libres', 'Desconocidos'],
-  datasets: [
-    {
-      data: [ocupados.value, libres.value, desconocidos.value],
-      backgroundColor: ['#481C2B', '#D0B995', '#A8A29E'],
-      borderWidth: 0,
-      hoverOffset: 5,
-    },
-  ],
-}))
-
-function clasesEspacio(estado) {
-  if (estado === 'ocupado') return 'border-[#E6CCD2] bg-[#FBF2F4]'
-  if (estado === 'libre') return 'border-[#D8E5DA] bg-[#F2F7F2]'
+function clasesEspacio(estadoFisico) {
+  if (estadoFisico === 'ocupado') return 'border-[#E6CCD2] bg-[#FBF2F4]'
+  if (estadoFisico === 'libre') return 'border-[#D8E5DA] bg-[#F2F7F2]'
   return 'border-stone-300 bg-stone-100'
 }
 
-const opcionesDona = {
-  responsive: true,
-  maintainAspectRatio: false,
-  cutout: '72%',
-  plugins: {
-    legend: { display: false },
-    tooltip: { enabled: true },
-  },
+function etiquetaEstado(estadoFisico) {
+  if (estadoFisico === 'ocupado') return 'OCUPADO'
+  if (estadoFisico === 'libre') return 'LIBRE'
+  return 'SIN LECTURA'
 }
 
-const graficoTendencia = {
-  labels: ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00'],
-  datasets: [
-    {
-      label: 'Espacios ocupados',
-      data: [1, 2, 3, 2, 4, 3, 2],
-      borderColor: '#481C2B',
-      backgroundColor: 'rgba(72, 28, 43, 0.10)',
-      fill: true,
-      tension: 0.4,
-      pointRadius: 3,
-      pointBackgroundColor: '#481C2B',
-    },
-  ],
+function formatHora(iso) {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleTimeString('es-BO', { hour12: false })
 }
 
-const opcionesLinea = {
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: { legend: { display: false } },
-  scales: {
-    y: {
-      beginAtZero: true,
-      suggestedMax: 5,
-      ticks: { stepSize: 1 },
-      grid: { color: '#EEE8E4' },
-    },
-    x: { grid: { display: false } },
-  },
+async function onToggleModo(nuevoModo) {
+  accionMensaje.value = ''
+  accionError.value = ''
+  try {
+    await cambiarModo(nuevoModo)
+    accionMensaje.value = `Sistema cambiado a MODO ${nuevoModo === 'DEMO' ? 'DEMOSTRACIÓN' : 'REAL'}.`
+  } catch (err) {
+    accionError.value = err.message
+  }
 }
 
-const graficoAccesos = {
-  labels: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'],
-  datasets: [
-    {
-      label: 'Autorizados',
-      data: [12, 19, 15, 22, 18, 25, 14],
-      backgroundColor: '#64816C',
-      borderRadius: 5,
-    },
-    {
-      label: 'Rechazados',
-      data: [2, 1, 3, 2, 1, 4, 1],
-      backgroundColor: '#B58A96',
-      borderRadius: 5,
-    },
-  ],
+async function onAsignarManual(sesionId, espacioId) {
+  accionMensaje.value = ''
+  accionError.value = ''
+  try {
+    const res = await asignarEspacio(sesionId, espacioId)
+    accionMensaje.value = `Placa ${res.placa} asignada a ${res.espacio_codigo}.`
+  } catch (err) {
+    accionError.value = err.message
+  }
 }
 
-const opcionesBarras = {
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: {
-    legend: {
-      position: 'bottom',
-      labels: { usePointStyle: true, boxWidth: 8 },
-    },
-  },
-  scales: {
-    y: {
-      beginAtZero: true,
-      grid: { color: '#EEE8E4' },
-    },
-    x: { grid: { display: false } },
-  },
+async function onConfirmarPagoRapido(pagoId) {
+  accionMensaje.value = ''
+  accionError.value = ''
+  try {
+    const res = await confirmarPago(pagoId)
+    accionMensaje.value = res.mensaje
+  } catch (err) {
+    accionError.value = err.message
+  }
 }
-
-const accesosRecientes = [
-  { usuario: 'María Fernández', evento: 'Ingreso', hora: '14:20', resultado: 'Autorizado' },
-  { usuario: 'Carlos Rojas', evento: 'Salida', hora: '14:12', resultado: 'Autorizado' },
-  { usuario: 'Usuario no identificado', evento: 'Ingreso', hora: '13:58', resultado: 'Rechazado' },
-  { usuario: 'Ana Morales', evento: 'Ingreso', hora: '13:45', resultado: 'Autorizado' },
-]
 </script>
 
 <template>
   <div class="min-h-screen space-y-6 bg-[#F6F3F0] p-4 sm:p-6 lg:p-8">
-    <!-- Encabezado -->
-    <header class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+    <!-- Encabezado y selector de modo -->
+    <header class="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
       <div>
         <div class="mb-2 flex items-center gap-2 text-sm text-[#8B7C7E]">
           <LayoutDashboard :size="16" />
@@ -181,285 +96,324 @@ const accesosRecientes = [
           <span>Dashboard</span>
         </div>
         <h1 class="text-2xl font-bold tracking-tight text-[#29282B] sm:text-3xl">
-          Resumen del parqueo
+          Control integral Parkeooo
         </h1>
         <p class="mt-1 text-sm text-[#817579]">
-          Monitorea los espacios, sensores y accesos en un solo lugar.
+          Operando con los 5 estacionamientos funcionales (P-06 a P-10).
         </p>
       </div>
 
-      <div
-        class="flex w-fit items-center gap-2 rounded-xl border border-[#E8DFD9] bg-white px-4 py-3 text-sm shadow-sm"
-        :class="error ? 'text-red-700' : 'text-[#64816C]'"
-      >
-        <span class="relative flex h-2.5 w-2.5">
-          <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#64816C] opacity-40"></span>
-          <span class="relative inline-flex h-2.5 w-2.5 rounded-full" :class="error ? 'bg-red-600' : 'bg-[#64816C]'"></span>
-        </span>
-        <span class="font-semibold">{{ error ? 'Backend sin conexión' : cargando ? 'Conectando…' : 'API conectada' }}</span>
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex items-center rounded-xl border border-[#E8DFD9] bg-white p-1 shadow-sm">
+          <button
+            type="button"
+            class="rounded-lg px-3 py-1.5 text-xs font-bold transition"
+            :class="modoActual === 'REAL' ? 'bg-[#64816C] text-white' : 'text-[#5E5558] hover:bg-stone-100'"
+            @click="onToggleModo('REAL')"
+          >
+            MODO REAL
+          </button>
+          <button
+            type="button"
+            class="rounded-lg px-3 py-1.5 text-xs font-bold transition"
+            :class="modoActual === 'DEMO' ? 'bg-amber-600 text-white' : 'text-[#5E5558] hover:bg-stone-100'"
+            @click="onToggleModo('DEMO')"
+          >
+            MODO DEMOSTRACIÓN
+          </button>
+        </div>
+
+        <div
+          class="flex w-fit items-center gap-2 rounded-xl border border-[#E8DFD9] bg-white px-4 py-2.5 text-xs shadow-sm"
+          :class="error ? 'text-red-700' : 'text-[#64816C]'"
+        >
+          <span class="relative flex h-2.5 w-2.5">
+            <span class="relative inline-flex h-2.5 w-2.5 rounded-full" :class="error ? 'bg-red-600' : 'bg-[#64816C]'"></span>
+          </span>
+          <span class="font-semibold">{{ error ? 'API sin conexión' : cargando ? 'Conectando…' : 'API conectada' }}</span>
+        </div>
       </div>
     </header>
 
-    <p v-if="error" class="rounded-xl bg-red-50 p-3 text-sm text-red-700">
-      {{ error }} Se conserva el último estado recibido.
-    </p>
+    <!-- Banner explícito de modo -->
+    <div
+      v-if="modoActual === 'DEMO'"
+      class="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+    >
+      <strong>MODO DEMOSTRACIÓN ACTIVO:</strong> Permite simular lecturas QR, sensores e impulso de barreras etiquetados como <code>DEMO</code> sin afirmar que el hardware físico respondió.
+    </div>
+
+    <p v-if="error" class="rounded-xl bg-red-50 p-3 text-sm text-red-700">{{ error }}</p>
+    <p v-if="accionMensaje" class="rounded-xl bg-emerald-50 p-3 text-sm font-medium text-emerald-800">{{ accionMensaje }}</p>
+    <p v-if="accionError" class="rounded-xl bg-red-50 p-3 text-sm font-medium text-red-700">{{ accionError }}</p>
 
     <!-- Indicadores principales -->
-    <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+    <section v-if="estado" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-6">
       <article class="rounded-2xl border border-[#E8DFD9] bg-white p-5 shadow-sm">
         <div class="flex items-center justify-between">
-          <div class="rounded-xl bg-[#F6F3F0] p-3 text-[#481C2B]">
-            <CarFront :size="23" />
-          </div>
-          <span class="text-xs font-medium text-[#8B7C7E]">Capacidad total</span>
+          <div class="rounded-xl bg-[#F6F3F0] p-2.5 text-[#481C2B]"><CarFront :size="20" /></div>
+          <span class="text-xs font-medium text-[#8B7C7E]">Habilitados</span>
         </div>
-        <p class="mt-5 text-sm text-[#817579]">Espacios de parqueo</p>
-        <div class="mt-1 flex items-end justify-between">
-          <span class="text-3xl font-bold text-[#29282B]">{{ totalEspacios }}</span>
-          <span class="text-sm text-[#817579]">espacios</span>
-        </div>
+        <p class="mt-4 text-xs text-[#817579]">Estacionamientos activos</p>
+        <p class="mt-1 text-3xl font-bold text-[#29282B]">{{ estado.total_habilitados }}</p>
       </article>
 
       <article class="rounded-2xl border border-[#E8DFD9] bg-white p-5 shadow-sm">
         <div class="flex items-center justify-between">
-          <div class="rounded-xl bg-[#F8EDEF] p-3 text-[#481C2B]">
-            <CarFront :size="23" />
-          </div>
-          <span class="rounded-full bg-[#F8EDEF] px-2.5 py-1 text-xs font-semibold text-[#481C2B]">
-            {{ porcentajeOcupacion }}%
-          </span>
+          <div class="rounded-xl bg-[#EDF4EE] p-2.5 text-[#64816C]"><CircleCheck :size="20" /></div>
+          <span class="text-xs font-semibold text-[#64816C]">Disponibles</span>
         </div>
-        <p class="mt-5 text-sm text-[#817579]">Espacios ocupados</p>
-        <div class="mt-1 flex items-end justify-between">
-          <span class="text-3xl font-bold text-[#29282B]">{{ ocupados }}</span>
-          <span class="text-sm text-[#817579]">vehículos</span>
-        </div>
+        <p class="mt-4 text-xs text-[#817579]">Estacionamientos libres</p>
+        <p class="mt-1 text-3xl font-bold text-[#29282B]">{{ estado.libres }}</p>
       </article>
 
       <article class="rounded-2xl border border-[#E8DFD9] bg-white p-5 shadow-sm">
         <div class="flex items-center justify-between">
-          <div class="rounded-xl bg-[#EDF4EE] p-3 text-[#64816C]">
-            <CircleCheck :size="23" />
-          </div>
-          <span class="rounded-full bg-[#EDF4EE] px-2.5 py-1 text-xs font-semibold text-[#64816C]">
-            Disponibles
-          </span>
+          <div class="rounded-xl bg-[#F8EDEF] p-2.5 text-[#481C2B]"><CarFront :size="20" /></div>
+          <span class="text-xs font-semibold text-[#481C2B]">En uso</span>
         </div>
-        <p class="mt-5 text-sm text-[#817579]">Espacios libres</p>
-        <div class="mt-1 flex items-end justify-between">
-          <span class="text-3xl font-bold text-[#29282B]">{{ libres }}</span>
-          <span class="text-sm text-[#817579]">espacios</span>
-        </div>
+        <p class="mt-4 text-xs text-[#817579]">Estacionamientos ocupados</p>
+        <p class="mt-1 text-3xl font-bold text-[#29282B]">{{ estado.ocupados }}</p>
       </article>
 
       <article class="rounded-2xl border border-[#E8DFD9] bg-white p-5 shadow-sm">
         <div class="flex items-center justify-between">
-          <div class="rounded-xl bg-[#F5F0E5] p-3 text-[#9A8051]">
-            <Radio :size="23" />
-          </div>
-          <span class="flex items-center gap-1 text-xs font-medium text-[#64816C]">
-            <Activity :size="14" /> Hardware
-          </span>
+          <div class="rounded-xl bg-stone-100 p-2.5 text-stone-600"><AlertTriangle :size="20" /></div>
+          <span class="text-xs font-medium text-stone-500">Sensores</span>
         </div>
-        <p class="mt-5 text-sm text-[#817579]">Sensores registrados</p>
-        <div class="mt-1 flex items-end justify-between">
-          <span class="text-3xl font-bold text-[#29282B]">{{ sensoresInstalados }}/{{ totalEspacios }}</span>
-          <span class="text-sm text-[#817579]">instalados</span>
-        </div>
+        <p class="mt-4 text-xs text-[#817579]">Sin lectura</p>
+        <p class="mt-1 text-3xl font-bold text-[#29282B]">{{ estado.sin_lectura }}</p>
       </article>
 
       <article class="rounded-2xl border border-[#E8DFD9] bg-white p-5 shadow-sm">
         <div class="flex items-center justify-between">
-          <div class="rounded-xl bg-[#EDF4EE] p-3 text-[#64816C]">
-            <ArrowDownToLine :size="23" />
-          </div>
-          <span class="text-xs font-medium text-[#8B7C7E]">Sensor IR</span>
+          <div class="rounded-xl bg-[#F5F0E5] p-2.5 text-[#9A8051]"><Radio :size="20" /></div>
+          <span class="text-xs font-medium text-[#8B7C7E]">Sesiones</span>
         </div>
-        <p class="mt-5 text-sm text-[#817579]">Vehículos detectados hoy</p>
-        <div class="mt-1 flex items-end justify-between">
-          <span class="text-3xl font-bold text-[#29282B]">{{ vehiculosHoy }}</span>
-          <span class="text-sm text-[#817579]">entradas</span>
+        <p class="mt-4 text-xs text-[#817579]">Vehículos dentro</p>
+        <p class="mt-1 text-3xl font-bold text-[#29282B]">{{ estado.vehiculos_dentro }}</p>
+      </article>
+
+      <article class="rounded-2xl border border-[#E8DFD9] bg-white p-5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <div class="rounded-xl bg-[#EDF4EE] p-2.5 text-[#64816C]"><WalletCards :size="20" /></div>
+          <span class="text-xs font-semibold text-[#64816C]">{{ estado.configuracion.moneda }}</span>
         </div>
-        <p v-if="errorEstadisticas" class="mt-2 text-xs text-red-600">
-          Sin actualización del contador
-        </p>
+        <p class="mt-4 text-xs text-[#817579]">Ingresos del día</p>
+        <p class="mt-1 text-2xl font-bold text-[#29282B]">{{ estado.ingresos_hoy_bs.toFixed(2) }} {{ estado.configuracion.moneda }}</p>
       </article>
     </section>
 
-    <!-- Gráficos -->
-    <section class="grid grid-cols-1 gap-5 xl:grid-cols-3">
-      <article class="rounded-2xl border border-[#E8DFD9] bg-white p-5 shadow-sm">
-        <div>
-          <h2 class="font-bold text-[#29282B]">Ocupación actual</h2>
-          <p class="mt-1 text-sm text-[#8B7C7E]">Distribución de espacios</p>
-        </div>
-
-        <div class="relative mx-auto mt-5 h-52 max-w-[250px]">
-          <Doughnut :data="graficoOcupacion" :options="opcionesDona" />
-          <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-            <span class="text-3xl font-bold text-[#29282B]">{{ porcentajeOcupacion }}%</span>
-            <span class="text-xs text-[#8B7C7E]">ocupación</span>
-          </div>
-        </div>
-
-        <div class="mt-5 flex justify-center gap-6">
-          <div class="flex items-center gap-2 text-sm text-[#5E5558]">
-            <span class="h-3 w-3 rounded-full bg-[#481C2B]"></span>
-            Ocupados <strong>{{ ocupados }}</strong>
-          </div>
-          <div class="flex items-center gap-2 text-sm text-[#5E5558]">
-            <span class="h-3 w-3 rounded-full bg-[#D0B995]"></span>
-            Libres <strong>{{ libres }}</strong>
-          </div>
-          <div class="flex items-center gap-2 text-sm text-[#5E5558]">
-            <span class="h-3 w-3 rounded-full bg-stone-400"></span>
-            Desconocidos <strong>{{ desconocidos }}</strong>
-          </div>
-        </div>
-      </article>
-
-      <article class="rounded-2xl border border-[#E8DFD9] bg-white p-5 shadow-sm xl:col-span-2">
-        <div class="mb-5">
-          <h2 class="font-bold text-[#29282B]">Tendencia de ocupación</h2>
-          <p class="mt-1 text-sm text-[#8B7C7E]">
-            Ejemplo de espacios ocupados durante el día
-          </p>
-        </div>
-        <div class="h-64">
-          <Line :data="graficoTendencia" :options="opcionesLinea" />
-        </div>
-      </article>
-    </section>
-
-    <section class="grid grid-cols-1 gap-5 xl:grid-cols-2">
-      <!-- Mapa visual de espacios -->
-      <article class="rounded-2xl border border-[#E8DFD9] bg-white p-5 shadow-sm">
-        <div class="flex items-start justify-between gap-3">
-          <div>
-            <h2 class="font-bold text-[#29282B]">Estado de los espacios</h2>
-            <p class="mt-1 text-sm text-[#8B7C7E]">
-              Vista de los cinco parqueos
-            </p>
-          </div>
-          <span class="rounded-lg bg-[#F6F3F0] p-2 text-[#481C2B]">
-            <CarFront :size="20" />
-          </span>
-        </div>
-
-        <div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <div
-            v-for="espacio in espacios"
-            :key="espacio.codigo"
-            class="rounded-xl border p-4 transition"
-            :class="clasesEspacio(espacio.estado_fisico)"
-          >
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-sm font-bold text-[#29282B]">{{ espacio.codigo }}</span>
-              <span
-                class="h-2.5 w-2.5 rounded-full"
-                :class="espacio.estado_fisico === 'ocupado' ? 'bg-[#481C2B]' : espacio.estado_fisico === 'libre' ? 'bg-[#64816C]' : 'bg-stone-400'"
-              ></span>
-            </div>
-            <CarFront
-              :size="35"
-              class="mx-auto my-4"
-              :class="espacio.estado_fisico === 'ocupado' ? 'text-[#481C2B]' : espacio.estado_fisico === 'libre' ? 'text-[#64816C]' : 'text-stone-500'"
-            />
-            <p
-              class="text-center text-sm font-semibold capitalize"
-              :class="espacio.estado_fisico === 'ocupado' ? 'text-[#481C2B]' : espacio.estado_fisico === 'libre' ? 'text-[#64816C]' : 'text-stone-500'"
+    <!-- Estado de sensores infrarrojos de acceso -->
+    <section v-if="estado" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <article
+        class="rounded-2xl border p-5 shadow-sm transition-colors"
+        :class="estado.configuracion.ir_entrada_detectado
+          ? 'border-[#E6CCD2] bg-[#FBF2F4]'
+          : 'border-[#D8E5DA] bg-[#F2F7F2]'"
+      >
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div
+              class="rounded-xl p-2.5"
+              :class="estado.configuracion.ir_entrada_detectado ? 'bg-[#481C2B] text-white' : 'bg-[#64816C] text-white'"
             >
-              {{ espacio.sensor_instalado ? espacio.estado_fisico : 'sensor no instalado' }}
+              <Radio :size="21" />
+            </div>
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wide text-[#817579]">IR Entrada · GPIO25</p>
+              <p class="mt-0.5 text-lg font-bold text-[#29282B]">
+                {{ estado.configuracion.ir_entrada_detectado ? 'Vehículo detectado' : 'Entrada libre' }}
+              </p>
+            </div>
+          </div>
+          <span
+            class="h-4 w-4 rounded-full"
+            :class="estado.configuracion.ir_entrada_detectado ? 'animate-pulse bg-red-600' : 'bg-[#64816C]'"
+          ></span>
+        </div>
+      </article>
+
+      <article
+        class="rounded-2xl border p-5 shadow-sm transition-colors"
+        :class="estado.configuracion.ir_salida_detectado
+          ? 'border-[#E6CCD2] bg-[#FBF2F4]'
+          : 'border-[#D8E5DA] bg-[#F2F7F2]'"
+      >
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div
+              class="rounded-xl p-2.5"
+              :class="estado.configuracion.ir_salida_detectado ? 'bg-[#481C2B] text-white' : 'bg-[#64816C] text-white'"
+            >
+              <Radio :size="21" />
+            </div>
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wide text-[#817579]">IR Salida · GPIO26</p>
+              <p class="mt-0.5 text-lg font-bold text-[#29282B]">
+                {{ estado.configuracion.ir_salida_detectado ? 'Vehículo detectado' : 'Salida libre' }}
+              </p>
+            </div>
+          </div>
+          <span
+            class="h-4 w-4 rounded-full"
+            :class="estado.configuracion.ir_salida_detectado ? 'animate-pulse bg-red-600' : 'bg-[#64816C]'"
+          ></span>
+        </div>
+      </article>
+    </section>
+
+    <!-- Confirmación manual cuando hay múltiples vehículos buscando espacio -->
+    <section
+      v-if="sesionesEsperandoConfirmacion.length > 1"
+      class="rounded-2xl border border-amber-300 bg-amber-50 p-5 shadow-sm"
+    >
+      <h2 class="font-bold text-amber-950">
+        Confirmación requerida: múltiples vehículos buscando estacionamiento
+      </h2>
+      <p class="mt-1 text-xs text-amber-900">
+        Para evitar asociar por error una placa con un espacio equivocado, selecciona manualmente el espacio donde estacionó cada vehículo:
+      </p>
+      <div class="mt-3 grid gap-3 sm:grid-cols-2">
+        <div
+          v-for="s in sesionesEsperandoConfirmacion"
+          :key="s.id"
+          class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-white p-3"
+        >
+          <div>
+            <p class="font-bold text-[#29282B]">Placa: {{ s.placa }}</p>
+            <p class="text-xs text-[#817579]">Ingreso: {{ formatHora(s.hora_entrada) }} · {{ s.tipo_usuario }}</p>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              v-for="sp in espacios"
+              :key="sp.id"
+              type="button"
+              class="rounded-lg border border-[#E8DFD9] bg-[#F6F3F0] px-2.5 py-1 text-xs font-bold text-[#481C2B] hover:bg-[#481C2B] hover:text-white"
+              @click="onAsignarManual(s.id, sp.id)"
+            >
+              {{ sp.codigo }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section v-if="estado" class="grid grid-cols-1 gap-5 xl:grid-cols-2">
+      <!-- Mapa de los 5 estacionamientos funcionales -->
+      <article class="rounded-2xl border border-[#E8DFD9] bg-white p-5 shadow-sm">
+        <div class="flex items-start justify-between">
+          <div>
+            <h2 class="font-bold text-[#29282B]">Estacionamientos habilitados ({{ estado.total_habilitados }})</h2>
+            <p class="mt-1 text-xs text-[#8B7C7E]">
+              P-06 a P-10 en tiempo real · Deshabilitados: {{ estado.espacios_fuera_servicio.join(', ') }}
             </p>
-            <p class="mt-1 text-center text-xs text-[#817579]">
-              {{ espacio.distancia_cm === null ? 'Sin distancia vigente' : `${espacio.distancia_cm.toFixed(1)} cm` }}
-            </p>
+          </div>
+          <RouterLink to="/admin/espacios" class="text-xs font-semibold text-[#481C2B] hover:underline">
+            Ver detalle →
+          </RouterLink>
+        </div>
+
+        <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div
+            v-for="sp in espacios"
+            :key="sp.codigo"
+            class="rounded-xl border p-4"
+            :class="clasesEspacio(sp.estado_fisico)"
+          >
+            <div class="flex items-center justify-between">
+              <span class="text-base font-bold text-[#29282B]">{{ sp.codigo }}</span>
+              <span
+                class="rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+                :class="sp.estado_fisico === 'ocupado' ? 'bg-[#481C2B] text-white' : sp.estado_fisico === 'libre' ? 'bg-[#64816C] text-white' : 'bg-stone-300 text-stone-700'"
+              >
+                {{ etiquetaEstado(sp.estado_fisico) }}
+              </span>
+            </div>
+
+            <div class="mt-3 space-y-1 text-xs text-[#5E5558]">
+              <p>
+                Placa:
+                <strong class="text-[#29282B]">{{ sp.placa_asociada || '—' }}</strong>
+              </p>
+              <p>Entrada: <strong>{{ formatHora(sp.hora_entrada) }}</strong></p>
+              <p>
+                Tiempo:
+                <strong>{{ sp.tiempo_estacionado_minutos !== null ? `${sp.tiempo_estacionado_minutos} min` : '—' }}</strong>
+              </p>
+              <p class="text-[11px] text-[#817579]">
+                Distancia: {{ sp.distancia_cm === null ? 'Sin lectura' : `${sp.distancia_cm.toFixed(1)} cm` }}
+              </p>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Pagos pendientes y sesiones activas -->
+      <article class="space-y-5">
+        <div class="rounded-2xl border border-[#E8DFD9] bg-white p-5 shadow-sm">
+          <div class="flex items-center justify-between">
+            <h2 class="font-bold text-[#29282B]">Pagos pendientes de confirmación</h2>
+            <RouterLink to="/admin/pagos" class="text-xs font-semibold text-[#481C2B] hover:underline">
+              Ir a Pagos →
+            </RouterLink>
+          </div>
+          <div v-if="estado.pagos_pendientes.length === 0" class="mt-3 text-sm text-[#817579]">
+            No hay cobros pendientes.
+          </div>
+          <div v-else class="mt-3 space-y-2">
+            <div
+              v-for="p in estado.pagos_pendientes"
+              :key="p.id"
+              class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E6CCD2] bg-[#FBF2F4] p-3 text-xs"
+            >
+              <div>
+                <p class="font-bold text-[#29282B]">{{ p.placa }} · {{ p.espacio_codigo || 'Sin espacio' }}</p>
+                <p class="text-[#5E5558]">{{ p.tiempo_minutos }} min · <strong>{{ p.monto_bs.toFixed(2) }} {{ p.moneda }}</strong></p>
+              </div>
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 rounded-xl bg-[#481C2B] px-3 py-2 text-xs font-semibold text-white hover:bg-[#603044]"
+                @click="onConfirmarPagoRapido(p.id)"
+              >
+                <CheckCircle2 :size="14" /> CONFIRMAR PAGO
+              </button>
+            </div>
           </div>
         </div>
 
-        <div class="mt-5 flex flex-wrap gap-4 border-t border-[#EEE8E4] pt-4 text-xs text-[#817579]">
-          <span class="flex items-center gap-2">
-            <span class="h-2.5 w-2.5 rounded-full bg-[#64816C]"></span>
-            Libre
-          </span>
-          <span class="flex items-center gap-2">
-            <span class="h-2.5 w-2.5 rounded-full bg-[#481C2B]"></span>
-            Ocupado
-          </span>
-          <span class="flex items-center gap-2">
-            <span class="h-2.5 w-2.5 rounded-full bg-stone-400"></span>
-            Desconocido / no instalado
-          </span>
-        </div>
-      </article>
-
-      <!-- Actividad de accesos -->
-      <article class="rounded-2xl border border-[#E8DFD9] bg-white p-5 shadow-sm">
-        <div class="mb-5">
-          <h2 class="font-bold text-[#29282B]">Actividad de accesos</h2>
-          <p class="mt-1 text-sm text-[#8B7C7E]">
-            Ejemplo semanal de ingresos autorizados y rechazados
-          </p>
-        </div>
-        <div class="h-64">
-          <Bar :data="graficoAccesos" :options="opcionesBarras" />
+        <div class="rounded-2xl border border-[#E8DFD9] bg-white p-5 shadow-sm">
+          <h2 class="font-bold text-[#29282B]">Vehículos con sesión activa</h2>
+          <div v-if="estado.sesiones_activas.length === 0" class="mt-3 text-sm text-[#817579]">
+            No hay vehículos dentro del estacionamiento.
+          </div>
+          <div v-else class="mt-3 overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="border-b border-stone-200 text-stone-500">
+                <tr>
+                  <th class="py-2">Placa</th>
+                  <th class="py-2">Tipo</th>
+                  <th class="py-2">Espacio</th>
+                  <th class="py-2">Estado</th>
+                  <th class="py-2">Modo</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="s in estado.sesiones_activas" :key="s.id" class="border-b border-stone-100">
+                  <td class="py-2 font-bold text-[#29282B]">{{ s.placa }}</td>
+                  <td class="py-2 capitalize">{{ s.tipo_usuario }}</td>
+                  <td class="py-2 font-semibold">{{ s.espacio_codigo || 'Buscando…' }}</td>
+                  <td class="py-2">{{ s.estado }}</td>
+                  <td class="py-2">{{ s.modo_operacion }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </article>
     </section>
 
-    <!-- Accesos recientes -->
-    <section class="overflow-hidden rounded-2xl border border-[#E8DFD9] bg-white shadow-sm">
-      <div class="flex items-center justify-between border-b border-[#EEE8E4] p-5">
-        <div>
-          <h2 class="font-bold text-[#29282B]">Accesos recientes</h2>
-          <p class="mt-1 text-sm text-[#8B7C7E]">
-            Ejemplos de eventos registrados
-          </p>
-        </div>
-        <Clock3 :size="21" class="text-[#8B7C7E]" />
-      </div>
-
-      <div class="overflow-x-auto">
-        <table class="w-full min-w-[540px] text-left text-sm">
-          <thead class="bg-[#FAF8F6] text-xs uppercase tracking-wide text-[#8B7C7E]">
-            <tr>
-              <th class="px-5 py-3 font-semibold">Usuario</th>
-              <th class="px-5 py-3 font-semibold">Evento</th>
-              <th class="px-5 py-3 font-semibold">Hora</th>
-              <th class="px-5 py-3 font-semibold">Resultado</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-[#F0EAE6]">
-            <tr v-for="(acceso, index) in accesosRecientes" :key="index">
-              <td class="px-5 py-4 font-medium text-[#29282B]">
-                {{ acceso.usuario }}
-              </td>
-              <td class="px-5 py-4 text-[#5E5558]">
-                <span class="inline-flex items-center gap-2">
-                  <ArrowDownToLine v-if="acceso.evento === 'Ingreso'" :size="16" />
-                  <ArrowUpFromLine v-else :size="16" />
-                  {{ acceso.evento }}
-                </span>
-              </td>
-              <td class="px-5 py-4 text-[#817579]">{{ acceso.hora }}</td>
-              <td class="px-5 py-4">
-                <span
-                  class="rounded-full px-3 py-1 text-xs font-semibold"
-                  :class="acceso.resultado === 'Autorizado'
-                    ? 'bg-[#EDF4EE] text-[#64816C]'
-                    : 'bg-[#F8EDEF] text-[#481C2B]'"
-                >
-                  {{ acceso.resultado }}
-                </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <p class="text-center text-xs text-[#9A8D90]">
-      ParkIoT · Espacios actualizados desde la API · Accesos y gráficas históricas aún son ejemplos
-    </p>
+    <!-- Timeline de ocupación horaria de hoy -->
+    <TimelineOcupacionHoy v-if="estado" />
   </div>
 </template>

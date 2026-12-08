@@ -1,4 +1,3 @@
-```vue
 <script setup>
 import {
   CircleParking,
@@ -9,6 +8,7 @@ import {
   Activity,
   Clock3,
   UserRound,
+  WalletCards,
 } from 'lucide-vue-next'
 
 defineProps({
@@ -20,10 +20,11 @@ defineProps({
 
 const adminItems = [
   { label: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
-  { label: 'Espacios', path: '/admin/espacios', icon: CarFront },
-  { label: 'Usuarios', path: '/admin/usuarios', icon: Users },
-  { label: 'Accesos QR', path: '/admin/accesos-qr', icon: ScanQrCode },
+  { label: 'Estacionamientos', path: '/admin/espacios', icon: CarFront },
+  { label: 'Accesos QR y Cámaras', path: '/admin/accesos-qr', icon: ScanQrCode },
+  { label: 'Pagos y Acceso Especial', path: '/admin/pagos', icon: WalletCards },
   { label: 'Sensores', path: '/admin/sensores', icon: Activity },
+  { label: 'Usuarios', path: '/admin/usuarios', icon: Users },
   { label: 'Historial general', path: '/admin/historial', icon: Clock3 },
   { label: 'Mi perfil', path: '/admin/perfil', icon: UserRound },
 ]
@@ -51,7 +52,7 @@ const userItems = [
       </span>
 
       <span>
-        <span class="block text-xl font-bold">ParkIoT</span>
+        <span class="block text-xl font-bold">Parkeooo</span>
         <span class="text-xs text-stone-400">Smart Parking</span>
       </span>
     </RouterLink>
@@ -76,11 +77,10 @@ const userItems = [
     </nav>
 
     <div class="mt-auto rounded-2xl border border-white/10 bg-white/5 p-4">
-      <p class="text-sm font-semibold text-[#D0B995]">ParkIoT</p>
+      <p class="text-sm font-semibold text-[#D0B995]">Parkeooo</p>
       <p class="mt-1 text-xs text-stone-400">
-        Gestión inteligente de estacionamiento.
+        5 espacios habilitados (P-06 a P-10).
       </p>
     </div>
   </aside>
 </template>
-```

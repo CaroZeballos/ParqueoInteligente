@@ -31,19 +31,36 @@ def db_session() -> Generator[Session, None, None]:
     TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     Base.metadata.create_all(engine)
     with TestingSession() as session:
+        space_specs = [
+            (1, 1, 16, 34, 10.0, False, PhysicalState.OUT_OF_SERVICE),
+            (2, 2, 17, 35, 10.0, False, PhysicalState.OUT_OF_SERVICE),
+            (3, 3, 21, 32, 10.0, False, PhysicalState.OUT_OF_SERVICE),
+            (4, 4, 22, 33, 10.0, False, PhysicalState.OUT_OF_SERVICE),
+            (5, 5, 25, 27, 10.0, False, PhysicalState.OUT_OF_SERVICE),
+            (6, 6, 25, 27, 15.0, True, PhysicalState.UNKNOWN),
+            (7, 7, 16, 34, 15.0, True, PhysicalState.UNKNOWN),
+            (8, 8, 17, 35, 15.0, True, PhysicalState.UNKNOWN),
+            (9, 9, 21, 32, 15.0, True, PhysicalState.UNKNOWN),
+            (10, 10, 22, 33, 15.0, True, PhysicalState.UNKNOWN),
+        ]
         session.add_all(
             [
-                Space(id=i, code=f"P-{i:02d}", physical_state=PhysicalState.UNKNOWN,
-                      logical_state=LogicalState.AVAILABLE, distance_cm=None,
-                      occupied_threshold_cm=50.0 if i <= 2 else None,
-                      sensor_installed=i <= 2,
-                      physical_sensor_number={1: 2, 2: 1}.get(i),
-                      trig_gpio={1: 19, 2: 16}.get(i),
-                      echo_gpio={1: 18, 2: 17}.get(i),
-                      red_led_gpio={1: 22, 2: 33}.get(i),
-                      green_led_gpio={1: 21, 2: 32}.get(i),
-                      proximity_order=i)
-                for i in range(1, 6)
+                Space(
+                    id=space_id,
+                    code=f"P-{space_id:02d}",
+                    physical_state=initial_state,
+                    logical_state=LogicalState.AVAILABLE,
+                    distance_cm=None,
+                    occupied_threshold_cm=threshold,
+                    sensor_installed=installed,
+                    physical_sensor_number=sensor_num,
+                    trig_gpio=trig_gpio,
+                    echo_gpio=echo_gpio,
+                    red_led_gpio=None,
+                    green_led_gpio=None,
+                    proximity_order=space_id,
+                )
+                for space_id, sensor_num, trig_gpio, echo_gpio, threshold, installed, initial_state in space_specs
             ]
         )
         session.add(
@@ -107,8 +124,8 @@ def device_headers() -> dict[str, str]:
 @pytest.fixture
 def valid_reading_payload() -> dict:
     return {
-        "id_espacio": 1,
-        "valor_distancia_cm": 20.5,
+        "id_espacio": 7,
+        "valor_distancia_cm": 8.5,
         "lectura_valida": True,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "clave_idempotencia": "lectura-test-0001",

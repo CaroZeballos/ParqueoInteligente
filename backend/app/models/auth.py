@@ -36,19 +36,24 @@ class Administrator(Base):
 class User(Base):
     __tablename__ = "usuarios"
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column("nombre", String(100), nullable=False)
     qr_token: Mapped[str | None] = mapped_column(String(255), unique=True)
     active: Mapped[bool] = mapped_column("activo", Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         "creado_en", DateTime(timezone=True), server_default=func.now(), nullable=False
     )
-    email: Mapped[str] = mapped_column("correo", String(150), unique=True, nullable=False)
+    email: Mapped[str | None] = mapped_column("correo", String(150), unique=True, nullable=True)
+    phone: Mapped[str | None] = mapped_column("telefono", String(30), nullable=True)
+    user_type: Mapped[str] = mapped_column(
+        "tipo_usuario", String(30), default="VISITANTE", nullable=False
+    )
     password_hash: Mapped[str] = mapped_column(String(200), nullable=False)
     role_id: Mapped[int] = mapped_column(ForeignKey("roles.id"), nullable=False)
 
     role = relationship("Role")
     access_logs = relationship("AccessLog", back_populates="user")
+    vehicles = relationship("Vehicle", back_populates="user")
 
 
 class AccessLog(Base):

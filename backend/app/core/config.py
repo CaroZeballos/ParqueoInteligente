@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     max_sensor_distance_cm: float = 500.0
     max_clock_skew_seconds: int = 300
     statistics_timezone: str = "America/La_Paz"
+    auth_secret_key: str = "parkeooo-dev-secret-cambia-en-produccion"
+    auth_token_ttl_seconds: int = 86400
 
     model_config = SettingsConfigDict(
         env_file=".env",

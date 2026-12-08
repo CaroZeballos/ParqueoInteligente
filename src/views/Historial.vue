@@ -1,12 +1,11 @@
-```vue
 <script setup>
 import { computed } from 'vue'
-import { Clock3, ClipboardList } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import ContenidoPanel from '../components/ContenidoPanel.vue'
+import { useMiCuenta } from '../composables/useMiCuenta'
+import { useOperacion } from '../composables/useOperacion'
 
 const router = useRouter()
-
 const session = computed(() => {
   try {
     return JSON.parse(localStorage.getItem('parkiot_session') || 'null')
@@ -15,58 +14,88 @@ const session = computed(() => {
   }
 })
 
-const esAdministrador = computed(
-  () => session.value?.rol === 'administrador',
-)
+const esAdministrador = computed(() => session.value?.rol === 'administrador')
+const { estado, cargando: cargandoOp, error: errorOp } = useOperacion()
+const { cuenta, cargando: cargandoCuenta, error: errorCuenta } = useMiCuenta(4000)
 
-const titulo = computed(() =>
-  esAdministrador.value ? 'Historial general' : 'Mi historial',
-)
-
+const titulo = computed(() => (esAdministrador.value ? 'Historial general' : 'Mi historial'))
 const descripcion = computed(() =>
   esAdministrador.value
-    ? 'Consulta los registros de actividad del estacionamiento.'
-    : 'Consulta tus movimientos y accesos al estacionamiento.',
+    ? 'Sesiones vehiculares, movimientos de entrada/salida y cobros registrados.'
+    : 'Historial de ingresos, salidas y cobros de tus vehículos asociados.',
 )
+
+const cargando = computed(() => (esAdministrador.value ? cargandoOp.value : cargandoCuenta.value))
+const error = computed(() => (esAdministrador.value ? errorOp.value : errorCuenta.value))
+const sesiones = computed(() =>
+  esAdministrador.value
+    ? (estado.value?.sesiones_recientes || [])
+    : (cuenta.value?.sesiones_recientes || []),
+)
+
+function formatFechaHora(iso) {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleString('es-BO', { hour12: false })
+}
 </script>
 
 <template>
   <ContenidoPanel :titulo="titulo" :descripcion="descripcion">
-    <div class="py-8 text-center">
-      <div
-        class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#D0B995]/20 text-[#481C2B]"
-      >
-        <ClipboardList :size="30" />
-      </div>
+    <p v-if="cargando" class="text-sm text-stone-500">Cargando historial…</p>
+    <p v-if="error" class="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{{ error }}</p>
 
-      <h2 class="mt-4 text-lg font-semibold text-[#29282B]">
-        Aún no hay registros
-      </h2>
-
-      <p class="mx-auto mt-2 max-w-md text-sm text-stone-500">
-        {{
-          esAdministrador
-            ? 'Cuando conectemos el backend, aquí aparecerán los registros de actividad de todos los usuarios.'
-            : 'Cuando conectemos el backend, aquí aparecerán tus registros de entrada y salida.'
-        }}
-      </p>
-
-      <div
-        class="mx-auto mt-5 inline-flex items-center gap-2 rounded-full bg-stone-100 px-3 py-2 text-xs text-stone-500"
-      >
-        <Clock3 :size="15" />
-        Pendiente de conexión con la base de datos
-      </div>
-
+    <div
+      v-if="!esAdministrador && !cargando && (cuenta?.placas || []).length === 0"
+      class="rounded-xl border border-[#E8DFD9] bg-[#FAF8F6] p-5 text-sm text-[#5E5558]"
+    >
+      <p>Aún no tienes placas asociadas a tu cuenta.</p>
       <button
-        v-if="!esAdministrador"
         type="button"
-        class="mx-auto mt-6 flex items-center gap-2 rounded-xl bg-[#481C2B] px-4 py-3 text-sm font-medium text-white transition hover:bg-[#603044]"
-        @click="router.push('/app/espacios')"
+        class="mt-3 rounded-xl bg-[#481C2B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#603044]"
+        @click="router.push('/app/perfil')"
       >
-        Consultar espacios
+        Registrar mi placa en Mi perfil
       </button>
+    </div>
+
+    <div
+      v-else-if="!cargando && sesiones.length === 0"
+      class="rounded-xl border border-stone-200 bg-stone-50 p-4 text-sm text-stone-600"
+    >
+      Todavía no hay movimientos registrados para {{ esAdministrador ? 'el estacionamiento' : 'tus placas' }}.
+    </div>
+
+    <div v-else-if="sesiones.length > 0" class="overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead class="border-b border-stone-200 uppercase text-stone-500">
+          <tr>
+            <th class="p-3">Placa</th>
+            <th class="p-3">Tipo</th>
+            <th class="p-3">Espacio</th>
+            <th class="p-3">Entrada</th>
+            <th class="p-3">Salida</th>
+            <th class="p-3">Duración</th>
+            <th class="p-3">Cobro</th>
+            <th class="p-3">Estado</th>
+            <th class="p-3">Modo</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="s in sesiones" :key="s.id" class="border-b border-stone-100">
+            <td class="p-3 font-bold text-[#29282B]">{{ s.placa }}</td>
+            <td class="p-3 capitalize">{{ s.tipo_usuario }}</td>
+            <td class="p-3 font-semibold">{{ s.espacio_codigo || '—' }}</td>
+            <td class="p-3">{{ formatFechaHora(s.hora_entrada) }}</td>
+            <td class="p-3">{{ formatFechaHora(s.hora_salida) }}</td>
+            <td class="p-3">{{ s.tiempo_minutos ? `${s.tiempo_minutos} min` : '—' }}</td>
+            <td class="p-3">
+              {{ s.pago ? `${s.pago.monto_bs.toFixed(2)} ${s.pago.moneda} (${s.pago.estado})` : '—' }}
+            </td>
+            <td class="p-3">{{ s.estado }}</td>
+            <td class="p-3">{{ s.modo_operacion }}</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </ContenidoPanel>
 </template>
-```

@@ -12,6 +12,10 @@ class LoginResponse(BaseModel):
     rol: str
 
 
+class LoginWithTokenResponse(LoginResponse):
+    token: str
+
+
 class RegisterRequest(BaseModel):
     nombre: str = Field(min_length=2, max_length=100)
     correo: EmailStr

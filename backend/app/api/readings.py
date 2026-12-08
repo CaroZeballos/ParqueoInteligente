@@ -10,6 +10,7 @@ from app.core.config import Settings, get_settings
 from app.models.sensor_reading import SensorReading
 from app.models.space import PhysicalState, Space
 from app.schemas.reading import ReadingCreate, ReadingResponse
+from app.services.parking_ops import sync_space_transition
 from app.services.spaces import ensure_aware, is_reading_fresh
 
 router = APIRouter(prefix="/lecturas", tags=["lecturas"])
@@ -46,16 +47,29 @@ def create_reading(
             detail={"code": "timestamp_invalido", "message": "El timestamp está demasiado adelantado"},
         )
 
+    effective_key = payload.clave_idempotencia
     duplicate = db.scalar(
         select(SensorReading).where(
             SensorReading.device_id == device.id,
-            SensorReading.idempotency_key == payload.clave_idempotencia,
+            SensorReading.idempotency_key == effective_key,
         )
     )
     if duplicate is not None:
-        space = db.get(Space, duplicate.space_id)
-        state = space.physical_state if is_reading_fresh(space, settings, now) else PhysicalState.UNKNOWN
-        return reading_response(duplicate, state, True)
+        if abs((measured_at - ensure_aware(duplicate.measured_at)).total_seconds()) <= 5:
+            space = db.get(Space, duplicate.space_id)
+            state = space.physical_state if is_reading_fresh(space, settings, now) else PhysicalState.UNKNOWN
+            return reading_response(duplicate, state, True)
+        effective_key = f"{payload.clave_idempotencia[:88]}@{int(measured_at.timestamp())}"
+        duplicate_with_ts = db.scalar(
+            select(SensorReading).where(
+                SensorReading.device_id == device.id,
+                SensorReading.idempotency_key == effective_key,
+            )
+        )
+        if duplicate_with_ts is not None:
+            space = db.get(Space, duplicate_with_ts.space_id)
+            state = space.physical_state if is_reading_fresh(space, settings, now) else PhysicalState.UNKNOWN
+            return reading_response(duplicate_with_ts, state, True)
 
     space = db.get(Space, payload.id_espacio)
     if space is None:
@@ -94,18 +108,21 @@ def create_reading(
         measured_at=measured_at,
         recorded_at=measured_at,
         received_at=now,
-        idempotency_key=payload.clave_idempotencia,
+        idempotency_key=effective_key,
     )
     db.add(reading)
     current_reading_at = ensure_aware(space.last_reading_at)
     is_newest = current_reading_at is None or measured_at >= current_reading_at
     is_fresh = measured_at >= now - timedelta(seconds=settings.sensor_reading_fresh_seconds)
     if is_newest:
+        previous_state = space.physical_state if is_reading_fresh(space, settings, now) else PhysicalState.UNKNOWN
+        new_state = calculated_state if is_fresh else PhysicalState.UNKNOWN
         space.last_reading_at = measured_at
         space.distance_cm = payload.valor_distancia_cm if payload.lectura_valida else None
-        space.physical_state = calculated_state if is_fresh else PhysicalState.UNKNOWN
+        space.physical_state = new_state
         space.state = space.physical_state.value
         space.updated_at_report = now
+        sync_space_transition(db, space, previous_state, new_state)
 
     try:
         db.commit()
@@ -114,7 +131,7 @@ def create_reading(
         existing = db.scalar(
             select(SensorReading).where(
                 SensorReading.device_id == device.id,
-                SensorReading.idempotency_key == payload.clave_idempotencia,
+                SensorReading.idempotency_key == effective_key,
             )
         )
         if existing is None:

@@ -44,7 +44,7 @@ class Space(TimestampMixin, Base):
         nullable=False,
     )
     distance_cm: Mapped[float | None] = mapped_column("distancia_cm", Float)
-    state: Mapped[str] = mapped_column("estado", String(15), default="desconocido", nullable=False)
+    state: Mapped[str] = mapped_column("estado", String(25), default="desconocido", nullable=False)
     updated_at_report: Mapped[datetime] = mapped_column(
         "actualizado_en", DateTime(timezone=True), server_default=func.now(), nullable=False
     )

@@ -33,8 +33,12 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .venv/
+.venv-esp32/
 htmlcov/
 .coverage
 
 # Configuración local del ESP32
 iot/esp32/config.py
+iot/esp32_p01_p06/include/secrets.h
+iot/esp32_p01_p06/.pio/
+backups/

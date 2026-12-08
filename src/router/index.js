@@ -10,6 +10,7 @@ import AccesosQR from '../views/AccesosQR.vue'
 import Sensores from '../views/Sensores.vue'
 import Historial from '../views/Historial.vue'
 import MiPerfil from '../views/MiPerfil.vue'
+import PagosAcceso from '../views/PagosAcceso.vue'
 
 import AdminLayout from '../layouts/AdminLayout.vue'
 import UsuarioLayout from '../layouts/UsuarioLayout.vue'
@@ -31,6 +32,7 @@ const router = createRouter({
         { path: 'espacios', component: Espacios },
         { path: 'usuarios', component: Usuarios },
         { path: 'accesos-qr', component: AccesosQR },
+        { path: 'pagos', component: PagosAcceso },
         { path: 'sensores', component: Sensores },
         { path: 'historial', component: Historial },
         { path: 'perfil', component: MiPerfil },
